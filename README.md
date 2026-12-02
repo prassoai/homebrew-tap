@@ -47,7 +47,10 @@ cut, `prassoai/murmuration`'s release workflow sends a single `update-formula`
 **and** `nix/release.lock.json` from that one payload and commits them together,
 so Homebrew and Nix always point at the same release. The release's tag
 (`vX.Y`, plus `stable`) is created at that commit, and the release is published
-only then, so pinning this repo by tag selects that release's formula and lock. Don't edit
+only then, so pinning this repo by tag selects that release's formula and lock.
+A retried update finishes a release whose tag already exists only when the
+tagged formula and lock match the retry's checksums. An update whose draft
+release a later run has already replaced stops without changing anything. Don't edit
 `Formula/*.rb` or `nix/release.lock.json` by hand — they are overwritten on the
 next release.
 
