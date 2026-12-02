@@ -13,16 +13,16 @@ on:
 #   binary: name of the installed binary (e.g. "murmur")
 #   artifacts: [{"os": "darwin", "arch": "arm64", "sha256": "..."}, ...]
 #   tag: the release tag the formula's URLs name (e.g. "v0.1.0", "dev")
-#   release_ids: IDs of the draft releases on this repo that hold these
-#     binaries, the release of `tag` first (e.g. [123, 456] for v0.1.0 and
-#     stable). Each release's tag is pointed at the commit holding the
-#     generated formula and Nix lock, then each release is published.
+#   release_id: ID of the untagged draft release of `tag` on this repo that
+#     holds the binaries, sent for numbered releases only. `tag` is created at
+#     the commit holding the generated formula and Nix lock, then the draft is
+#     published.
 
 permissions:
   contents: write
 
 # Apply dispatches one at a time and in order: each run commits onto main and
-# moves release tags, so overlapping runs would race on the push. Queue rather
+# may create a release tag, so overlapping runs would race on the push. Queue rather
 # than cancel, so no release is skipped.
 concurrency:
   group: update-formula
@@ -38,32 +38,8 @@ jobs:
           # it was when the event fired.
           ref: main
 
-      # A later release run deletes the drafts an earlier one staged before
-      # staging its own. If any of this payload's drafts is gone, its
-      # checksums describe binaries that will never be published, so stop
-      # before touching the formula and leave the update to the later run.
-      - name: Check staged releases
-        id: releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_IDS: ${{ toJson(github.event.client_payload.release_ids) }}
-        run: |
-          # COMPATIBILITY SHIM: [murmuration/fix-homebrew-tap-release-tag] remove once prassoai/murmuration's release.yaml sends "release_ids" (prassoai/murmuration#16353) is merged; release_ids then becomes required.
-          [[ $RELEASE_IDS == null ]] && exit 0
-          tags=()
-          for id in $(jq -r '.[]' <<<"$RELEASE_IDS"); do
-            if ! tags+=("$(gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq .tag_name 2>"$RUNNER_TEMP/err")"); then
-              grep -q 'HTTP 404' "$RUNNER_TEMP/err" || { cat "$RUNNER_TEMP/err" >&2; exit 1; }
-              echo "::notice::release $id was replaced by a later release run; leaving this update to that run"
-              echo superseded=true >>"$GITHUB_OUTPUT"
-              exit 0
-            fi
-          done
-          echo "tags=${tags[*]}" >>"$GITHUB_OUTPUT"
-
       - name: Generate formula and Nix lock
         id: generate
-        if: steps.releases.outputs.superseded != 'true'
         run: |
           python3 - <<'PYEOF'
           import json, os, sys
@@ -171,14 +147,12 @@ jobs:
           PAYLOAD: ${{ toJson(github.event.client_payload) }}
 
       - name: Commit, tag, and publish
-        if: steps.releases.outputs.superseded != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           NAME: ${{ github.event.client_payload.name }}
           VERSION: ${{ github.event.client_payload.version }}
           TAG: ${{ github.event.client_payload.tag }}
-          RELEASE_IDS: ${{ toJson(github.event.client_payload.release_ids) }}
-          TAGS: ${{ steps.releases.outputs.tags }}
+          RELEASE_ID: ${{ github.event.client_payload.release_id }}
           PATHS: ${{ steps.generate.outputs.paths }}
         run: |
           git config user.name "github-actions[bot]"
@@ -187,8 +161,10 @@ jobs:
           # run is harmless (no diff -> not committed).
           git add Formula/ nix/
 
-          # COMPATIBILITY SHIM: [murmuration/fix-homebrew-tap-release-tag] remove once prassoai/murmuration's release.yaml sends "release_ids" (prassoai/murmuration#16353) is merged; the steps below then always run.
-          if [[ $RELEASE_IDS == null ]]; then
+          # The edge formula's dev release is published and tagged by the
+          # release workflow itself, so its update only commits.
+          # COMPATIBILITY SHIM: [murmuration/fix-homebrew-tap-release-tag] remove the stable "murmur" case from this branch once prassoai/murmuration#16353 (release.yaml sends "release_id") is merged; a "murmur" dispatch without release_id should then fail here instead.
+          if [[ -z $RELEASE_ID ]]; then
             git diff --cached --quiet && echo "No changes" && exit 0
             git commit -m "${NAME} ${VERSION}"
             git push
@@ -196,36 +172,21 @@ jobs:
           fi
 
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
-            # An earlier attempt already pushed $TAG, which is only ever
-            # created at the commit holding its formula. Finish publishing that
-            # release if the commit holds exactly this payload's files;
-            # otherwise report the conflict and leave the tag where it is.
+            # An earlier attempt already created $TAG, which is only ever
+            # created at the commit holding its formula. Reuse it if that
+            # commit holds exactly this dispatch's formula and Nix lock;
+            # otherwise fail and leave the tag where it is.
             git fetch --no-tags --depth=1 origin "+refs/tags/$TAG:refs/tags/$TAG"
             if ! git diff --exit-code "$TAG" -- $PATHS; then
               echo "::error::tag $TAG already names a formula or Nix lock that differs from this dispatch (diff above); not moving it"
               exit 1
             fi
-            commit=$(git rev-parse "$TAG^{commit}")
-            refs=()
           else
             git diff --cached --quiet || git commit -m "${NAME} ${VERSION}"
-            commit=$(git rev-parse HEAD)
-            # Create $TAG without force, so a tag created concurrently fails
-            # the push instead of being overwritten.
-            refs=(HEAD:refs/heads/main "$commit:refs/tags/$TAG")
+            # Push main and the new tag together, without force: neither lands
+            # without the other, and a tag created concurrently fails the push
+            # instead of being overwritten.
+            git push --atomic origin HEAD:refs/heads/main "HEAD:refs/tags/$TAG"
           fi
 
-          # The other releases' tags (stable) follow $TAG. Push them with main
-          # and $TAG in one atomic push, so no tag lands without its formula.
-          for tag in $TAGS; do
-            [[ $tag == "$TAG" ]] || refs+=("+$commit:refs/tags/$tag")
-          done
-          if (( ${#refs[@]} )); then
-            git push --atomic origin "${refs[@]}"
-          fi
-
-          # Publish exactly the staged drafts, in payload order: the last one
-          # published becomes the repository's latest release.
-          for id in $(jq -r '.[]' <<<"$RELEASE_IDS"); do
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false --silent
-          done
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -F draft=false --silent
