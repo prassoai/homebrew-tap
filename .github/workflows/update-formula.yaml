@@ -12,9 +12,19 @@ on:
 #   repo: source repo for release URLs (e.g. "prassoai/murmuration")
 #   binary: name of the installed binary (e.g. "murmur")
 #   artifacts: [{"os": "darwin", "arch": "arm64", "sha256": "..."}, ...]
+#   releases: draft releases on this repo (e.g. ["v1.2", "stable"]); each is
+#     tagged at the commit that holds the generated formula and Nix lock,
+#     then published
 
 permissions:
   contents: write
+
+# Apply dispatches one at a time and in order: each run commits onto main and
+# moves release tags, so overlapping runs would race on the push. Queue rather
+# than cancel, so no release is skipped.
+concurrency:
+  group: update-formula
+  queue: max
 
 jobs:
   update:
@@ -124,15 +134,39 @@ jobs:
         env:
           PAYLOAD: ${{ toJson(github.event.client_payload) }}
 
-      - name: Commit and push
+      - name: Commit, tag, and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ github.event.client_payload.name }}
+          VERSION: ${{ github.event.client_payload.version }}
+          RELEASES: ${{ toJson(github.event.client_payload.releases) }}
         run: |
-          NAME="${{ github.event.client_payload.name }}"
-          VERSION="${{ github.event.client_payload.version }}"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           # nix/ only changes on a stable "murmur" dispatch; staging it on every
-          # run is harmless (no diff -> not committed).
+          # run is harmless (no diff -> not committed). A retried dispatch whose
+          # formula is already on main commits nothing and tags HEAD.
           git add Formula/ nix/
-          git diff --cached --quiet && echo "No changes" && exit 0
-          git commit -m "${NAME} ${VERSION}"
-          git push
+          git diff --cached --quiet || git commit -m "${NAME} ${VERSION}"
+
+          # COMPATIBILITY SHIM: [murmuration/fix-homebrew-tap-release-tag] remove once prassoai/murmuration's release.yaml sends "releases" (the murmuration PR that creates the tap releases as drafts) is merged; the branch below then becomes unconditional.
+          if [[ $RELEASES == null ]]; then
+            git push origin HEAD:main
+            exit 0
+          fi
+
+          # The payload's releases were created as drafts, which have no tag.
+          # Point each release tag at the commit that holds this formula and
+          # Nix lock, and push main and those tags together, so a consumer
+          # pinning a tag gets exactly this release.
+          mapfile -t releases < <(jq -r '.[]' <<<"$RELEASES")
+          for release in "${releases[@]}"; do
+            git tag -f "$release"
+          done
+          git push --atomic origin HEAD:main "${releases[@]/#/+refs/tags/}"
+
+          # Publish in payload order: the last release published becomes the
+          # repository's latest.
+          for release in "${releases[@]}"; do
+            gh release edit "$release" --repo "$GITHUB_REPOSITORY" --draft=false
+          done

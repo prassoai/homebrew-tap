@@ -45,7 +45,9 @@ cut, `prassoai/murmuration`'s release workflow sends a single `update-formula`
 `repository_dispatch` carrying the release tag and per-platform `sha256`.
 `.github/workflows/update-formula.yaml` renders **both** `Formula/murmur.rb`
 **and** `nix/release.lock.json` from that one payload and commits them together,
-so Homebrew and Nix always point at the same release. Don't edit
+so Homebrew and Nix always point at the same release. The release's tag
+(`vX.Y`, plus `stable`) is created at that commit, and the release is published
+only then, so pinning this repo by tag selects that release's formula and lock. Don't edit
 `Formula/*.rb` or `nix/release.lock.json` by hand — they are overwritten on the
 next release.
 
