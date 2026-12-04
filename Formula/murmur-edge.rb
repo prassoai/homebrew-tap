@@ -1,27 +1,27 @@
 class MurmurEdge < Formula
   desc "CLI for the Murmur agent orchestration platform (edge channel)"
   homepage "https://github.com/prassoai/murmuration"
-  version "340.2+6225b666"
+  version "340.3+a9564f86"
 
   on_macos do
     on_intel do
       url "https://github.com/prassoai/homebrew-tap/releases/download/dev/murmur-edge-darwin-amd64"
-      sha256 "f9a277bd6ecc17d2dfc40512e1d219fd09bf688052ba21d87f90c01e8b4dce3e"
+      sha256 "1edb13e4fe325c9b10019a199a9a1954ce6d4cedbb86aabaa014eece2728ae6b"
     end
     on_arm do
       url "https://github.com/prassoai/homebrew-tap/releases/download/dev/murmur-edge-darwin-arm64"
-      sha256 "b5d4c345db1cc434e58a32906ffdfb2c81f8ea65ad934ef1299b6d13ae50aca4"
+      sha256 "cdd34d39d65c4fb7b230a81fbaaa9c1cf84b71d207376aff3df813ec6d3208d8"
     end
   end
 
   on_linux do
     on_intel do
       url "https://github.com/prassoai/homebrew-tap/releases/download/dev/murmur-edge-linux-amd64"
-      sha256 "c960c4f1a0a7f549461879745aac04ac7ddbe7764abd4ff051465eb02859f316"
+      sha256 "cc8ebf73fb04475e3c8aa5cbe2d4af49931ff99a5fa575ae02d478183afeae25"
     end
     on_arm do
       url "https://github.com/prassoai/homebrew-tap/releases/download/dev/murmur-edge-linux-arm64"
-      sha256 "a11e0b862371ef8f9ef1c705f50e01d06b89c2c40aed7c66e07010aee7720110"
+      sha256 "bebe2875dd9cf205edc1bc037ae2c3f48d5e1abeadf242ae8a7a62335693c091"
     end
   end
 
