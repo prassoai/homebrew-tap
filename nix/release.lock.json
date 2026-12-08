@@ -3,22 +3,22 @@
   "platforms": {
     "aarch64-darwin": {
       "asset": "murmur-darwin-arm64",
-      "sha256": "c62bd4b00f3049e8a886a1df5e320747880334a12afe71faa87d18c7097244c0"
+      "sha256": "d974402a33a1c873df8a6e71c5002ae2cb6ed00e101f3c5a50f7985970a614b1"
     },
     "aarch64-linux": {
       "asset": "murmur-linux-arm64",
-      "sha256": "9af28f69d6d0c9c7a7fd76d4726019ecb1870191d508d8a8bc240b4c9cc54f86"
+      "sha256": "caa0282ca9dfde6201f95b3a3cb93d44b40c7184f1e0f3a95ac94d8f99de8bef"
     },
     "x86_64-darwin": {
       "asset": "murmur-darwin-amd64",
-      "sha256": "550b5b886c1c030f91dfd178e0f3a45298007b86148c78f514c6e825631dc348"
+      "sha256": "96f0918f20251a65161b72ec6a32a94cf55a6eca623dbd4dc8f65b3744803dc0"
     },
     "x86_64-linux": {
       "asset": "murmur-linux-amd64",
-      "sha256": "59cdd88bc52e7856c1da9be582b83eb59d943290cebfa349986f417cc712cf0d"
+      "sha256": "0a405c57837c783d590ee62e83f2ad3b32d810006326d2052bc081ba87358ea4"
     }
   },
   "repo": "prassoai/homebrew-tap",
-  "tag": "v336.5",
-  "version": "336.5"
+  "tag": "v343.3",
+  "version": "343.3"
 }
